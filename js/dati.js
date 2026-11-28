@@ -288,6 +288,11 @@ var PLD = (function () {
       throw new Error('Commesse di Anagrafiche non leggibili (0 righe dalla tabella cantieri, ma il piano ne usa). Il piano NON è attendibile.')
     }
     var op = risultati[11]
+    // Zero persone = lettura negata in silenzio: la ditta ha sempre persone in «operai» (almeno il titolare).
+    // Errore a schermo, non un piano con «Persona sconosciuta» (difetto delle prove di base del 27.11).
+    if (!op.operai.length) {
+      throw new Error('Persone non leggibili (0 righe dalla tabella operai). Il database non dà le persone a questo utente. Il piano NON è attendibile.')
+    }
     var di = await leggiDitte(op.operai)
     var cl = await leggiClienti(ca.cantieri)
     return {
