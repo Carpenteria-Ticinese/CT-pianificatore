@@ -225,17 +225,41 @@ function hCollega() {
     esegui(function () { return hTorna(ev.state) })
   })
 }
+// opz.codice (v19, Umberto 28.11.2026; Direttore 28.11 p.3: OGNI «Togli» — piano, assegnazione, assenza, chiusura, capitolo;
+// Umberto 28.11 p.2: anche «Sostituisci» i capitoli e «Finito il…». Riempi e Ricalcola restano senza). opz.perCodice: «Per …».
+// Niente password: la finestra
+// mostra un codice di 4 caratteri facili da leggere (C.codiceTogli, nuovo a ogni apertura) da ricopiare nel campo.
+// Il tasto del sì è spento finché il codice non è giusto (minuscole e spazi non contano); «Annulla» è sempre acceso.
+var _ultimoCodice = null
 function conferma(testoHtml, opz) {
   opz = opz || {}
   return new Promise(function (risolvi) {
     var fatto = false
+    var codice = opz.codice ? (_ultimoCodice = C.codiceTogli(null, _ultimoCodice)) : null
     var w = apriFinestra(opz.titolo || 'Conferma', { centro: true, piccola: true, onChiudi: function () { if (!fatto) risolvi(false) } })
-    w.corpo.innerHTML = '<div>' + testoHtml + '</div><div class="riga-bottoni">' +
-      '<button type="button" class="' + (opz.pericolo ? 'pericolo' : 'primario') + '" data-si>' + esc(opz.si || 'Conferma') + '</button>' +
-      '<button type="button" data-no>Annulla</button></div>'
-    w.corpo.querySelector('[data-si]').addEventListener('click', function () { fatto = true; w.chiudi(); risolvi(true) })
+    w.corpo.innerHTML = '<div>' + testoHtml + '</div>' +
+      (codice ? '<div class="codice-togli"><p>' + esc(opz.perCodice || 'Per togliere') + ', ricopia questo codice:</p>' +
+        '<div class="codice-mostrato" data-codice="' + codice + '" aria-label="Codice: ' + codice.split('').join(' ') + '">' + codice + '</div>' +
+        '<label class="codice-etichetta">Codice <input type="text" data-codice-campo maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></label>' +
+        '<p class="aiuto" data-codice-esito>Il tasto «' + esc(opz.si || 'Conferma') + '» si accende quando il codice è giusto.</p></div>' : '') +
+      '<div class="riga-bottoni' + (codice ? ' grandi' : '') + '">' +
+      '<button type="button" class="' + (opz.pericolo ? 'pericolo' : 'primario') + (codice ? ' grande' : '') + '" data-si' + (codice ? ' disabled' : '') + '>' + esc(opz.si || 'Conferma') + '</button>' +
+      '<button type="button"' + (codice ? ' class="grande"' : '') + ' data-no>Annulla</button></div>'
+    var si = w.corpo.querySelector('[data-si]')
+    si.addEventListener('click', function () {
+      if (codice && !C.codiceGiusto(w.corpo.querySelector('[data-codice-campo]').value, codice)) return
+      fatto = true; w.chiudi(); risolvi(true)
+    })
     w.corpo.querySelector('[data-no]').addEventListener('click', function () { w.chiudi() })
-    w.corpo.querySelector('[data-si]').focus()
+    if (!codice) { si.focus(); return }
+    var campo = w.corpo.querySelector('[data-codice-campo]'), esito = w.corpo.querySelector('[data-codice-esito]')
+    campo.addEventListener('input', function () {
+      var giusto = C.codiceGiusto(campo.value, codice)
+      si.disabled = !giusto
+      esito.textContent = giusto ? '✅ Codice giusto: ora puoi premere «' + (opz.si || 'Conferma') + '».' : 'Il tasto «' + (opz.si || 'Conferma') + '» si accende quando il codice è giusto.'
+    })
+    campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (!si.disabled) si.click() } })
+    campo.focus()
   })
 }
 // v9 · conferma di uno spostamento di tutta la commessa: i NOMI di chi si sposta (Dipendenti per nome,
@@ -1422,7 +1446,7 @@ function apriAssegna(p) {
       b.addEventListener('click', function () {
         esegui(async function () {
           var a = ST.dati.assegnazioni.find(function (x) { return x.id === b.dataset.togli })
-          if (!await conferma('Togliere ' + esc(nomeAss(a)) + ' · ' + fOre(a.ore) + ' da ' + esc(ST.perId[a.commessa_id].numero) + ', ' + gAnno(a.data) + '?', { si: 'Togli', pericolo: true })) return
+          if (!await conferma('Togliere ' + esc(nomeAss(a)) + ' · ' + fOre(a.ore) + ' da ' + esc(ST.perId[a.commessa_id].numero) + ', ' + gAnno(a.data) + '?', { si: 'Togli', pericolo: true, codice: true })) return
           await D.eliminaId('pl_assegnazioni', a.id)
           await ricarica(['assegnazioni'])
           disegnaPannello()
@@ -1640,7 +1664,7 @@ function collegaScheda(w, c) {
     esegui(async function () {
       var el = C.eliminazioneCommessa(c, ST.dati.capitoli, ST.dati.assegnazioni, ST.dati.previste)
       if (!el.permessa) { mostraErrore(el.testo); return }
-      if (!await conferma(esc(el.testo), { si: c.collegata ? 'Togli dal Calendario' : 'Elimina', pericolo: true, titolo: c.collegata ? 'Togli dal Calendario' : 'Elimina commessa' })) return
+      if (!await conferma(esc(el.testo), { si: c.collegata ? 'Togli dal Calendario' : 'Elimina', pericolo: true, codice: true, titolo: c.collegata ? 'Togli dal Calendario' : 'Elimina commessa' })) return
       await D.eliminaId('pl_commesse', c.id)
       w.chiudi()
       await ricarica(['commesse', 'capitoli', 'assegnazioni', 'previste'])
@@ -2094,7 +2118,7 @@ function collegaAnteprimaOfferta(w, c) {
       }
       var totCrea = C.sommaOre(nuovi)
       var sost = esistenti.length > 0 && st.modo === 'sostituisci'
-      if (sost && !await conferma('Togliere i ' + esistenti.length + ' capitoli che ci sono adesso (' + esc(esistenti.map(function (x) { return x.nome + ' ' + fOre(x.ore) }).join(', ')) + ') e mettere i ' + nuovi.length + ' dell\'offerta (' + fOre(totCrea) + ')?<br>Le assegnazioni del piano restano come sono.', { si: 'Sostituisci', pericolo: true })) return
+      if (sost && !await conferma('Togliere i ' + esistenti.length + ' capitoli che ci sono adesso (' + esc(esistenti.map(function (x) { return x.nome + ' ' + fOre(x.ore) }).join(', ')) + ') e mettere i ' + nuovi.length + ' dell\'offerta (' + fOre(totCrea) + ')?<br>Le assegnazioni del piano restano come sono.', { si: 'Sostituisci', pericolo: true, codice: true, perCodice: 'Per sostituire i capitoli', titolo: 'Sostituire i capitoli?' })) return
       var base = sost ? 0 : esistenti.reduce(function (m, x) { return Math.max(m, x.ordine) }, 0)
       await D.inserisci('pl_capitoli', nuovi.map(function (x, i) {
         var riga = { commessa_id: c.id, ordine: base + i + 1, nome: x.nome, ore: x.ore, ubicazione: x.ubicazione }
@@ -2162,7 +2186,7 @@ function collegaCapitoli(w, c) {
     b.addEventListener('click', function () {
       esegui(async function () {
         var x = ST.dati.capitoli.find(function (k) { return k.id === b.dataset.capTogli })
-        if (!await conferma('Togliere il capitolo «' + esc(x.nome) + '» (' + fOre(x.ore) + ')?', { si: 'Togli', pericolo: true })) return
+        if (!await conferma('Togliere il capitolo «' + esc(x.nome) + '» (' + fOre(x.ore) + ')?', { si: 'Togli', pericolo: true, codice: true })) return
         await D.eliminaId('pl_capitoli', x.id); await ricarica(['capitoli']); riapriScheda(w)
       })
     })
@@ -2260,7 +2284,9 @@ async function segnaFinito(c, data) {
   var fineP = ass.length ? ass.map(function (a) { return a.data }).sort().pop() : null
   var testo = 'Segnare <strong>' + esc(c.numero + ' ' + c.nome) + '</strong> finito il ' + gAnno(data) + '?'
   if (pf.liberate.length) testo += '<br>Le <strong>' + pf.liberate.length + '</strong> assegnazioni dopo questa data vengono tolte e quei giorni tornano liberi.'
-  if (!await conferma(testo)) return
+  // v19 (Umberto 28.11, RISPOSTE_1925 p.2): codice da ricopiare anche qui (tasto «Finito il…» e «Finito» dal menu Stato)
+  // rosso se toglie assegnazioni (come gli altri tasti che tolgono)
+  if (!await conferma(testo, { codice: true, si: 'Segna finito', perCodice: 'Per segnare finito', titolo: 'Segnare finito?', pericolo: pf.liberate.length > 0 })) return
   if (pf.liberate.length) await D.eliminaId('pl_assegnazioni', pf.liberate.map(function (a) { return a.id }))
   await D.aggiorna('pl_commesse', c.id, { stato: 'Finito', finito_il: data, fine_pianificata: fineP })
   await ricarica(['commesse', 'assegnazioni'])
@@ -2875,7 +2901,7 @@ function collegaImpostazioni(el) {
   el.querySelectorAll('[data-chiusura-togli]').forEach(function (b) {
     b.addEventListener('click', function () {
       esegui(async function () {
-        if (!await conferma('Togliere questa chiusura?', { si: 'Togli', pericolo: true })) return
+        if (!await conferma('Togliere questa chiusura?', { si: 'Togli', pericolo: true, codice: true })) return
         await D.eliminaId('pl_chiusure', b.dataset.chiusuraTogli); await ricarica(['chiusure'])
       })
     })
@@ -2891,7 +2917,7 @@ function collegaImpostazioni(el) {
   el.querySelectorAll('[data-assenza-togli]').forEach(function (b) {
     b.addEventListener('click', function () {
       esegui(async function () {
-        if (!await conferma('Togliere questa assenza?', { si: 'Togli', pericolo: true })) return
+        if (!await conferma('Togliere questa assenza?', { si: 'Togli', pericolo: true, codice: true })) return
         await D.eliminaId('pl_assenze', b.dataset.assenzaTogli); await ricarica(['assenze'])
       })
     })

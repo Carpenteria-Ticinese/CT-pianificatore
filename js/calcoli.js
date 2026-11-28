@@ -721,6 +721,35 @@
       assenze: p.assenze, viaggioIncluso: p.viaggioIncluso, altreAssegnazioni: p.altreAssegnazioni })
   }
 
+  // v19 · CODICE DA RICOPIARE per OGNI «Togli»: piano, assegnazione, assenza, chiusura, capitolo (Umberto 28.11.2026:
+  // niente password, al posto della sola conferma un codice brevissimo; Direttore 28.11 p.3: una regola sola). Caratteri che non si confondono con gli occhiali:
+  // niente 0/O, 1/I/L, e neanche 2/Z, 5/S, 8/B, 6/G, U/V, Q.
+  var CARATTERI_CODICE = 'ACDEFHJKMNPRTWXY34679'
+  // caso: funzione che dà un numero in [0, 1) (di base crypto del browser, se c'è); diversoDa: il codice di prima,
+  // il nuovo non è mai uguale (codice nuovo a ogni apertura).
+  function codiceTogli(caso, diversoDa) {
+    caso = caso || casoSicuro
+    var s = ''
+    for (var t = 0; t < 20; t++) {
+      s = ''
+      for (var i = 0; i < 4; i++) s += CARATTERI_CODICE.charAt(Math.min(CARATTERI_CODICE.length - 1, Math.floor(caso() * CARATTERI_CODICE.length)))
+      if (s !== diversoDa) return s
+    }
+    // il caso ripete sempre: si cambia l'ultimo carattere
+    var k = (CARATTERI_CODICE.indexOf(s.charAt(3)) + 1) % CARATTERI_CODICE.length
+    return s.slice(0, 3) + CARATTERI_CODICE.charAt(k)
+  }
+  function casoSicuro() {
+    var c = (typeof crypto !== 'undefined' && crypto && crypto.getRandomValues) ? crypto : null
+    if (c) { var a = new Uint32Array(1); c.getRandomValues(a); return a[0] / 4294967296 }
+    return Math.random()
+  }
+  // scritto contro codice: spazi e minuscole non contano. Codice vuoto non vale mai.
+  function codiceGiusto(scritto, codice) {
+    if (!codice) return false
+    return String(scritto == null ? '' : scritto).replace(/\s+/g, '').toUpperCase() === String(codice).toUpperCase()
+  }
+
   // «Elimina commessa»: solo in Bozza. Dice cosa sparisce.
   function eliminazioneCommessa(c, capitoli, assegnazioni, previste) {
     if (!c || !c.id || c.stato !== 'Bozza' || c.interna) return { permessa: false, testo: 'Si elimina solo una commessa in stato Bozza. Le altre si mettono «Finito».' }
@@ -1849,7 +1878,7 @@
     rimappa: rimappa, pianoSposta: pianoSposta, pianoSpostaDopoChiusura: pianoSpostaDopoChiusura, riepilogoSpostamento: riepilogoSpostamento, pianoInterrompi: pianoInterrompi,
     pianoLavoraDurante: pianoLavoraDurante, pianoFinitoIl: pianoFinitoIl,
     chiusureNelPeriodo: chiusureNelPeriodo, riempiConChiusura: riempiConChiusura, cambiaPeriodo: cambiaPeriodo, pianoRicalcola: pianoRicalcola,
-    eliminazioneCommessa: eliminazioneCommessa, capitoloRiparazione: capitoloRiparazione, opzioniPocheOre: opzioniPocheOre,
+    eliminazioneCommessa: eliminazioneCommessa, CARATTERI_CODICE: CARATTERI_CODICE, codiceTogli: codiceTogli, codiceGiusto: codiceGiusto, capitoloRiparazione: capitoloRiparazione, opzioniPocheOre: opzioniPocheOre,
     differenzePreviste: differenzePreviste, commessaSuccessiva: commessaSuccessiva,
     // commesse da Anagrafiche
     STATI_COMMESSA: STATI_COMMESSA, statoCommessa: statoCommessa, testoStato: testoStato, STATI_CHIUSI: STATI_CHIUSI, STATI_LAVORO: STATI_LAVORO,

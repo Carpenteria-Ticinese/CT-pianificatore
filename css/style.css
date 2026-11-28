@@ -558,3 +558,12 @@ button.tasto-da-programmare.zero { border: 2px solid #047857; color: #065f46; ba
   .el-stampa .st-programma, .el-stampa .st-persone, .el-stampa .st-nota { font-size: 9pt; }
   body.vista-elenco #striscia-da-programmare { display: none !important; }
 }
+
+/* v19 · codice da ricopiare per ogni «Togli» (piano, assegnazione, assenza, chiusura, capitolo): grande, leggibile con occhiali e guanti */
+.codice-togli { margin-top: 12px; padding: 12px; border: 2px solid var(--err); border-radius: var(--radius); background: #fff7f7; }
+.codice-togli p { margin: 0 0 8px; font-size: 1.05rem; }
+.codice-mostrato { display: inline-block; font-family: Consolas, "Courier New", monospace; font-size: 2.2rem; font-weight: 700; letter-spacing: .35em; padding: 4px 6px 4px 14px; margin-bottom: 10px; border: 2px dashed var(--text2); border-radius: var(--radius); background: #fff; color: #111; user-select: all; }
+.codice-etichetta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 1.1rem; font-weight: 600; }
+.codice-etichetta input { min-height: 56px; width: 9em; max-width: 100%; font-size: 1.6rem; font-family: Consolas, "Courier New", monospace; letter-spacing: .2em; text-transform: uppercase; }
+.codice-togli .aiuto { margin: 8px 0 0; font-size: 1rem; }
+.riga-bottoni.grandi button { min-height: 52px; font-size: 1.1rem; min-width: 8em; }
