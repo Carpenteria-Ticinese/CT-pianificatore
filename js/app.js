@@ -2848,12 +2848,27 @@ function collegaImpostazioni(el) {
   })
   q('#fe-prima').addEventListener('click', function () { _annoFestivi--; disegnaImpostazioni() })
   q('#fe-dopo').addEventListener('click', function () { _annoFestivi++; disegnaImpostazioni() })
+  // v17: la spunta mostra sempre quello che è salvato. Salvataggio non riuscito (errore o 0 righe) → la spunta e la
+  // scritta tornano come nel calcolo (= database), poi compare l'errore. Prima restava tolta: festivo che sembrava spento.
+  var mostraFestivo = function (x, attivo) {
+    x.checked = attivo
+    var t = x.nextSibling
+    if (t && t.nodeType === 3) t.textContent = ' ' + (attivo ? 'Attivo (non si lavora)' : 'Disattivato (si lavora)')
+  }
   el.querySelectorAll('[data-festivo]').forEach(function (x) {
     x.addEventListener('change', function () {
       esegui(async function () {
-        await D.salvaUpsert('pl_festivi', { data: x.dataset.festivo, nome: x.dataset.nome, attivo: x.checked }, 'data')
+        var voluto = x.checked
+        try {
+          await D.salvaUpsert('pl_festivi', { data: x.dataset.festivo, nome: x.dataset.nome, attivo: voluto }, 'data')
+        } catch (e) {
+          var f = C.festivo(ST.cal, x.dataset.festivo)
+          mostraFestivo(x, f ? f.attivo : !voluto)
+          throw e
+        }
         await ricarica(['festivi'])
-        toast(x.dataset.nome + ': ' + (x.checked ? 'attivo' : 'disattivato'))
+        mostraFestivo(x, voluto)
+        toast(x.dataset.nome + ': ' + (voluto ? 'attivo' : 'disattivato'))
       })
     })
   })
