@@ -219,7 +219,7 @@ button.ubicazione.coperto { background: #e0e7ff; border-color: #3730a3; }
 
 /* Assegna */
 .lista-ass { list-style: none; padding: 0; margin: 0 0 10px; }
-.lista-ass li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-lt); border-radius: var(--radius); margin-bottom: 6px; }
+.lista-ass li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-lt); border-radius: var(--radius); margin-bottom: 6px; }
 .rapidi { display: flex; flex-wrap: wrap; gap: 8px; }
 .rapidi button.attivo { background: var(--primary); color: #fff; border-color: var(--primary); }
 
