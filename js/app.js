@@ -55,46 +55,73 @@ function toast(msg, ko) {
   if (ko && avvisoVicino(msg)) t.remove()   // c'è il riquadro accanto al tasto: il messaggio in basso non serve (e non lo copre)
 }
 // ── Avviso vicino al tasto (regola di Umberto del 7.12.2026) ───────────────────
-// Un avviso che nasce da un tasto compare ANCHE accanto a quel tasto: riquadro giallo con ⚠️ e la scritta,
-// e il tasto «OK, ho capito» lì. Resta finché non lo chiudi (o finché premi di nuovo il tasto); la pagina
-// scorre da sola quel tanto che basta per vederlo (1366 px e telefono). Al suo posto non c'è il messaggio in basso.
-// Senza un tasto premuto da poco (es. trascinare) resta solo il messaggio in basso.
-var _ultimoTasto = { el: null, il: 0 }
-document.addEventListener('click', function (e) {
-  var b = e.target && e.target.closest && e.target.closest('button')
-  if (b && b.closest('.avviso-vicino')) return
-  if (!b) { _ultimoTasto = { el: null, il: 0 }; return }   // clic fuori dai tasti (cella, campo): l'avviso dopo non è di un tasto
-  _ultimoTasto = { el: b, il: performance.now() }
-  var vecchio = avvisoDelTasto(b)
-  if (vecchio) vecchio.remove()   // tasto premuto di nuovo: l'avviso vecchio va via
-}, true)
-document.addEventListener('dragstart', function () { _ultimoTasto = { el: null, il: 0 } }, true)   // trascinare: solo il messaggio in basso
-// Dove va l'avviso: sotto la riga dei tasti; in una riga di elenco (li) in fondo alla riga; altrimenti subito dopo il tasto
-function postoAvviso(b) {
-  var r = b.closest('.riga-bottoni')
-  if (r) return { el: r, dove: 'afterend' }
-  var li = b.closest('li')
-  if (li) return { el: li, dove: 'beforeend' }
-  return { el: b, dove: 'afterend' }
+// Un avviso compare ANCHE accanto al tasto o al CAMPO che ha fatto partire l'azione (riserva R3 del controllo 21.12):
+// riquadro giallo con ⚠️ e la scritta, e il tasto «OK, ho capito» lì. Resta finché non lo chiudi (o finché rifai
+// l'azione da lì); la pagina scorre da sola quel tanto che basta per vederlo (1366 px e telefono). Al suo posto non
+// c'è il messaggio in basso. Senza un'origine (es. trascinare) resta solo il messaggio in basso.
+// Origine = tasto cliccato, oppure campo cambiato (evento «change», anche con Tab) o con Invio. Gli eventi si
+// guardano in cattura, quindi PRIMA del codice che poi dà l'avviso.
+var _origine = { el: null, il: 0 }
+function segnaOrigine(el) {
+  _origine = { el: el, il: performance.now() }
+  var vecchio = avvisoDi(el)
+  if (vecchio) vecchio.remove()   // azione rifatta da lì: l'avviso vecchio va via
 }
-function avvisoDelTasto(b) {
-  var p = postoAvviso(b)
+document.addEventListener('click', function (e) {
+  var t = e.target && e.target.closest && e.target.closest('button, input, select, textarea')
+  if (t && t.closest('.avviso-vicino')) return
+  if (t && t.matches('button')) { segnaOrigine(t); return }
+  if (!t) _origine = { el: null, il: 0 }   // clic fuori da tasti e campi (cella, sfondo): l'avviso dopo non è di un tasto
+}, true)
+document.addEventListener('change', function (e) {
+  var t = e.target
+  if (t && t.matches && t.matches('input, select, textarea') && !t.closest('.avviso-vicino')) segnaOrigine(t)
+}, true)
+document.addEventListener('keydown', function (e) {
+  var t = e.target
+  if (e.key === 'Enter' && t && t.matches && t.matches('input, select')) segnaOrigine(t)
+}, true)
+document.addEventListener('dragstart', function () { _origine = { el: null, il: 0 } }, true)   // trascinare: solo il messaggio in basso
+// Dove va l'avviso: sotto la riga dei tasti; in una riga di elenco (li) in fondo alla riga; in una tabella in una
+// riga nuova sotto la sua; un campo sotto il suo riquadro (.campo); altrimenti subito dopo.
+function postoAvviso(el) {
+  var r = el.closest('.riga-bottoni')
+  if (r) return { el: r, dove: 'afterend' }
+  var li = el.closest('li')
+  if (li) return { el: li, dove: 'beforeend' }
+  var tr = el.closest('tr')
+  if (tr) return { el: tr, dove: 'afterend', riga: true }
+  var campo = el.closest('.campo')
+  if (campo) return { el: campo, dove: 'afterend' }
+  return { el: el, dove: 'afterend' }
+}
+// l'avviso (o la riga di tabella che lo contiene) già messo per questa origine
+function avvisoDi(el) {
+  var p = postoAvviso(el)
   var x = p.dove === 'afterend' ? p.el.nextElementSibling : p.el.lastElementChild
-  return x && x.classList.contains('avviso-vicino') ? x : null
+  if (!x) return null
+  if (p.riga) return x.classList.contains('riga-avviso') ? x : null
+  return x.classList.contains('avviso-vicino') ? x : null
 }
 function avvisoVicino(msg) {
-  var b = _ultimoTasto.el
-  if (!b || !b.isConnected || performance.now() - _ultimoTasto.il > 15000 || !b.getClientRects().length) return null
-  var vecchio = avvisoDelTasto(b)
+  var o = _origine.el
+  if (!o || !o.isConnected || performance.now() - _origine.il > 15000 || !o.getClientRects().length) return null
+  var vecchio = avvisoDi(o)
   if (vecchio) vecchio.remove()
   var a = document.createElement('div')
   a.className = 'avviso-vicino'
   a.setAttribute('role', 'alert')
   a.innerHTML = '<span class="av-testo"><span aria-hidden="true">⚠️</span> ' + esc(msg) + '</span>' +
     '<button type="button" class="av-ok">OK, ho capito</button>'
-  a.querySelector('.av-ok').addEventListener('click', function () { a.remove(); if (b.isConnected) b.focus() })
-  var p = postoAvviso(b)
-  p.el.insertAdjacentElement(p.dove, a)
+  var p = postoAvviso(o), messo = a
+  if (p.riga) {          // in una tabella: riga nuova sotto quella del campo, larga quanto la tabella
+    messo = document.createElement('tr'); messo.className = 'riga-avviso'
+    var td = document.createElement('td')
+    td.colSpan = Array.from(p.el.children).reduce(function (s, c) { return s + (c.colSpan || 1) }, 0) || 1
+    td.appendChild(a); messo.appendChild(td)
+  }
+  a.querySelector('.av-ok').addEventListener('click', function () { messo.remove(); if (o.isConnected) o.focus() })
+  p.el.insertAdjacentElement(p.dove, messo)
   // si vede senza scorrere: se è fuori dallo schermo, o in basso dove c'è il messaggio, la pagina lo porta al centro
   var r = a.getBoundingClientRect()
   if (r.top < 0 || r.bottom > window.innerHeight - 110) { try { a.scrollIntoView({ block: 'center' }) } catch (e) {} }
