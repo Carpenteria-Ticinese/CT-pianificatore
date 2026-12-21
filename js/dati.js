@@ -197,14 +197,25 @@ var PLD = (function () {
     return Number(r.data) || 1
   }
 
-  // Lettura completa, a pagine da 1000 righe (il limite di Supabase)
+  // Chiave unica (primary key, sql/applicati/PL_01) delle tabelle che non hanno «id».
+  var CHIAVE_UNICA = { pl_periodi_inverno: 'anno', pl_festivi: 'data', pl_meteo_normali: 'stazione,mese', pl_avvisi_ignorati: 'chiave' }
+  // Ordine sempre UNICO (21.12.2026, audit CAL-004): a parità di valori (es. stessa data e posizione)
+  // Postgres non garantisce l'ordine, e leggendo a pagine alcune righe arrivano due volte e altre mai,
+  // senza errore. Per questo in fondo all'ordine va sempre la chiave unica della tabella.
+  function ordineUnico(tabella, ordine) {
+    var col = (ordine || '').split(',').map(function (o) { return o.trim() }).filter(Boolean)
+    ;(CHIAVE_UNICA[tabella] || 'id').split(',').forEach(function (k) { if (col.indexOf(k) < 0) col.push(k) })
+    return col
+  }
+
+  // Lettura completa, a pagine da 1000 righe (il limite di Supabase), con ordine unico
   async function leggi(tabella, colonne, ordine, filtro) {
     await richiediSessione()
-    var tutte = [], da = 0, PAG = 1000
+    var tutte = [], da = 0, PAG = 1000, ordini = ordineUnico(tabella, ordine)
     for (;;) {
       var q = sb.from(tabella).select(colonne || '*')
       if (filtro) q = filtro(q)
-      if (ordine) ordine.split(',').forEach(function (o) { q = q.order(o.trim()) })
+      ordini.forEach(function (o) { q = q.order(o) })
       var r = await q.range(da, da + PAG - 1)
       if (r.error) throw errore('Lettura ' + tabella, r.error)
       tutte = tutte.concat(r.data || [])
