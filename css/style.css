@@ -195,6 +195,12 @@ table.elenco th { background: #eef0f2; font-size: .9rem; }
 table.elenco td.num, table.elenco th.num { text-align: right; }
 table.elenco tr.scartata td { background: var(--err-bg); color: var(--err); }
 table.elenco input { min-height: 38px; }
+/* Col dito (telefono, tablet) tasti e campi ≥ 44 px anche i «piccolo»: CLAUDE.md «tasti grandi», guanti (21.12.2026).
+   Sul PC col mouse restano 36/38 px: la griglia resta compatta. */
+@media (pointer: coarse), (max-width: 600px) {
+  button.piccolo { min-height: 44px; min-width: 44px; padding: 6px 12px; }
+  table.elenco input { min-height: 44px; }
+}
 
 button.ubicazione { min-width: 150px; font-weight: 600; }
 button.ubicazione.aperto { background: #fef9c3; border-color: #a16207; }
