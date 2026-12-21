@@ -48,10 +48,57 @@ function gAnno(iso) { return iso ? C.fmtGiorno(iso) + '.' + iso.slice(0, 4) : '�
 function toast(msg, ko) {
   var t = document.createElement('div')
   t.className = 'msg' + (ko ? ' ko' : '')
-  t.textContent = msg
+  t.textContent = (ko && !/^\W/.test(msg) ? '⚠️ ' : '') + msg
   $('toast').appendChild(t)
   while ($('toast').children.length > 3) $('toast').firstChild.remove()   // al massimo 3: non coprono lo schermo
   setTimeout(function () { t.remove() }, ko ? 7000 : 3500)
+  if (ko && avvisoVicino(msg)) t.remove()   // c'è il riquadro accanto al tasto: il messaggio in basso non serve (e non lo copre)
+}
+// ── Avviso vicino al tasto (regola di Umberto del 7.12.2026) ───────────────────
+// Un avviso che nasce da un tasto compare ANCHE accanto a quel tasto: riquadro giallo con ⚠️ e la scritta,
+// e il tasto «OK, ho capito» lì. Resta finché non lo chiudi (o finché premi di nuovo il tasto); la pagina
+// scorre da sola quel tanto che basta per vederlo (1366 px e telefono). Al suo posto non c'è il messaggio in basso.
+// Senza un tasto premuto da poco (es. trascinare) resta solo il messaggio in basso.
+var _ultimoTasto = { el: null, il: 0 }
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest && e.target.closest('button')
+  if (b && b.closest('.avviso-vicino')) return
+  if (!b) { _ultimoTasto = { el: null, il: 0 }; return }   // clic fuori dai tasti (cella, campo): l'avviso dopo non è di un tasto
+  _ultimoTasto = { el: b, il: Date.now() }
+  var vecchio = avvisoDelTasto(b)
+  if (vecchio) vecchio.remove()   // tasto premuto di nuovo: l'avviso vecchio va via
+}, true)
+document.addEventListener('dragstart', function () { _ultimoTasto = { el: null, il: 0 } }, true)   // trascinare: solo il messaggio in basso
+// Dove va l'avviso: sotto la riga dei tasti; in una riga di elenco (li) in fondo alla riga; altrimenti subito dopo il tasto
+function postoAvviso(b) {
+  var r = b.closest('.riga-bottoni')
+  if (r) return { el: r, dove: 'afterend' }
+  var li = b.closest('li')
+  if (li) return { el: li, dove: 'beforeend' }
+  return { el: b, dove: 'afterend' }
+}
+function avvisoDelTasto(b) {
+  var p = postoAvviso(b)
+  var x = p.dove === 'afterend' ? p.el.nextElementSibling : p.el.lastElementChild
+  return x && x.classList.contains('avviso-vicino') ? x : null
+}
+function avvisoVicino(msg) {
+  var b = _ultimoTasto.el
+  if (!b || !b.isConnected || Date.now() - _ultimoTasto.il > 15000 || !b.getClientRects().length) return null
+  var vecchio = avvisoDelTasto(b)
+  if (vecchio) vecchio.remove()
+  var a = document.createElement('div')
+  a.className = 'avviso-vicino'
+  a.setAttribute('role', 'alert')
+  a.innerHTML = '<span class="av-testo"><span aria-hidden="true">⚠️</span> ' + esc(msg) + '</span>' +
+    '<button type="button" class="av-ok">OK, ho capito</button>'
+  a.querySelector('.av-ok').addEventListener('click', function () { a.remove(); if (b.isConnected) b.focus() })
+  var p = postoAvviso(b)
+  p.el.insertAdjacentElement(p.dove, a)
+  // si vede senza scorrere: se è fuori dallo schermo, o in basso dove c'è il messaggio, la pagina lo porta al centro
+  var r = a.getBoundingClientRect()
+  if (r.top < 0 || r.bottom > window.innerHeight - 110) { try { a.scrollIntoView({ block: 'center' }) } catch (e) {} }
+  return a
 }
 function mezzOra(x) { return Math.round(x * 2) / 2 }
 function viaggioIncluso() { return ST.dati.imp.viaggio_incluso !== false }
