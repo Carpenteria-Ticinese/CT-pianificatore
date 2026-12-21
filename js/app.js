@@ -64,7 +64,7 @@ document.addEventListener('click', function (e) {
   var b = e.target && e.target.closest && e.target.closest('button')
   if (b && b.closest('.avviso-vicino')) return
   if (!b) { _ultimoTasto = { el: null, il: 0 }; return }   // clic fuori dai tasti (cella, campo): l'avviso dopo non è di un tasto
-  _ultimoTasto = { el: b, il: Date.now() }
+  _ultimoTasto = { el: b, il: performance.now() }
   var vecchio = avvisoDelTasto(b)
   if (vecchio) vecchio.remove()   // tasto premuto di nuovo: l'avviso vecchio va via
 }, true)
@@ -84,7 +84,7 @@ function avvisoDelTasto(b) {
 }
 function avvisoVicino(msg) {
   var b = _ultimoTasto.el
-  if (!b || !b.isConnected || Date.now() - _ultimoTasto.il > 15000 || !b.getClientRects().length) return null
+  if (!b || !b.isConnected || performance.now() - _ultimoTasto.il > 15000 || !b.getClientRects().length) return null
   var vecchio = avvisoDelTasto(b)
   if (vecchio) vecchio.remove()
   var a = document.createElement('div')
@@ -100,6 +100,21 @@ function avvisoVicino(msg) {
   if (r.top < 0 || r.bottom > window.innerHeight - 110) { try { a.scrollIntoView({ block: 'center' }) } catch (e) {} }
   return a
 }
+// ── Campi numero (regola di Umberto dell'11.12.2026, tutte le app) ─────────────
+// Campo vuoto: solo l'esempio grigio («es. 8»), mai uno «0» vero dentro; si scrive subito.
+// Campo già scritto: 1 clic = cursore dove clicchi, niente selezione (lo fa il browser: qui nessun select al fuoco);
+// 2 clic (o 2 tocchi col dito) = seleziona tutto il numero. Copia e incolla normali.
+var CAMPI_NUMERO = 'input[inputmode="decimal"], input[inputmode="numeric"]'
+var _clicCampo = { el: null, il: 0 }
+function selezionaTutto(t) { try { t.setSelectionRange(0, t.value.length) } catch (e) { t.select() } }
+document.addEventListener('click', function (e) {
+  var t = e.target
+  if (!t || !t.matches || !t.matches(CAMPI_NUMERO)) { _clicCampo = { el: null, il: 0 }; return }
+  var ora = e.timeStamp           // tempo dell'evento (non l'orologio del PC, che può cambiare)
+  if (e.detail >= 2 || (_clicCampo.el === t && ora - _clicCampo.il < 500)) { selezionaTutto(t); _clicCampo = { el: null, il: 0 }; return }
+  _clicCampo = { el: t, il: ora }
+})
+document.addEventListener('dblclick', function (e) { if (e.target && e.target.matches && e.target.matches(CAMPI_NUMERO)) selezionaTutto(e.target) })
 function mezzOra(x) { return Math.round(x * 2) / 2 }
 function viaggioIncluso() { return ST.dati.imp.viaggio_incluso !== false }
 function hexRgb(h) { h = (h || '#888888').replace('#', ''); if (h.length === 3) h = h.split('').map(function (c) { return c + c }).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)] }
@@ -1434,7 +1449,7 @@ function apriAssegna(p) {
       commesseScelta().map(function (c) { return '<option value="' + c.id + '"' + (c.id === (p.commessa_id || (p.chiave && p.chiave.split(':')[1])) ? ' selected' : '') + '>' + esc(c.numero + ' ' + c.nome) + '</option>' }).join('') +
       '</select></div></div>' + bloccoArchivio() +
       '<div class="campo" style="margin-top:10px"><label>Ore</label><div class="rapidi" id="as-rapidi"></div>' +
-      '<input id="as-ore" type="text" inputmode="decimal" placeholder="ore, es. 4,5" hidden aria-label="Ore (altro)"></div>' +
+      '<input id="as-ore" type="text" inputmode="decimal" placeholder="es. 4,5" hidden aria-label="Ore (altro)"></div>' +
       '<div class="riga-bottoni"><button type="button" class="primario grande" id="as-salva">Assegna</button><button type="button" id="as-chiudi">Chiudi</button></div>' +
       '<div id="as-esito"></div>'
     w.corpo.innerHTML = h
@@ -1504,7 +1519,7 @@ function apriAssegna(p) {
       b.addEventListener('click', function () {
         var a = ST.dati.assegnazioni.find(function (x) { return x.id === b.dataset.cambia })
         var li = b.closest('li')
-        li.innerHTML = '<span>' + esc(nomeAss(a)) + ' · ' + esc(ST.perId[a.commessa_id].numero) + '</span><span><input type="text" inputmode="decimal" value="' + f(a.ore, 2) + '" style="width:90px" aria-label="Ore"> h <button type="button" class="piccolo primario">Salva</button></span>'
+        li.innerHTML = '<span>' + esc(nomeAss(a)) + ' · ' + esc(ST.perId[a.commessa_id].numero) + '</span><span><input type="text" inputmode="decimal" value="' + f(a.ore, 2) + '" placeholder="es. 8" style="width:90px" aria-label="Ore"> h <button type="button" class="piccolo primario">Salva</button></span>'
         li.querySelector('button').addEventListener('click', function () {
           esegui(async function () {
             var ore = mezzOra(C.leggiNumero(li.querySelector('input').value))
@@ -1620,13 +1635,13 @@ function disegnaScheda(w, c) {
     campoOreStimate(c) +
     campo('Stato del piano', '<select id="sc-stato">' + opzioniSel(statiPiano, c.stato) + '</select>') +
     campo('Data inizio prevista', '<input id="sc-inizio" type="date" value="' + esc(c.data_inizio || '') + '">') +
-    campo('Persone previste', '<input id="sc-persone" type="text" inputmode="numeric" value="' + esc(c.persone_previste || '') + '">', 'persone') +
+    campo('Persone previste', '<input id="sc-persone" type="text" inputmode="numeric" placeholder="es. 2" value="' + esc(c.persone_previste || '') + '">', 'persone') +
     campo('Colore nel piano', '<input id="sc-colore" type="color" value="' + esc(c.colore || '#2d6a4f') + '">') +
     '</div><p class="aiuto">Stato del piano: Bozza = in preparazione · Confermato = si salva la copia «previsto» · Finito = lavori finiti. Lo stato della commessa (📝 Offerta da fare, 🔨 Lavoro in corso…) si cambia qui sopra con «✏️ Cambia stato» (o in Anagrafiche).</p></div>'
 
   h += '<div class="sezione"><h3>🚗 Viaggio (andata)</h3><div class="campi">' +
-    campo('Minuti di viaggio, andata', '<input id="sc-viaggio" type="text" inputmode="numeric" value="' + esc(c.viaggio_min_andata === null || c.viaggio_min_andata === undefined ? '' : c.viaggio_min_andata) + '">', 'min') +
-    campo('Chilometri', '<input id="sc-km" type="text" inputmode="decimal" value="' + esc(c.viaggio_km === null || c.viaggio_km === undefined ? '' : f(c.viaggio_km)) + '">', 'km') +
+    campo('Minuti di viaggio, andata', '<input id="sc-viaggio" type="text" inputmode="numeric" placeholder="es. 25" value="' + esc(c.viaggio_min_andata === null || c.viaggio_min_andata === undefined ? '' : c.viaggio_min_andata) + '">', 'min') +
+    campo('Chilometri', '<input id="sc-km" type="text" inputmode="decimal" placeholder="es. 18" value="' + esc(c.viaggio_km === null || c.viaggio_km === undefined ? '' : f(c.viaggio_km)) + '">', 'km') +
     campo('Fonte', '<input id="sc-fonte" value="' + esc(c.viaggio_fonte || '—') + '" readonly>') +
     '</div><div class="riga-bottoni"><button type="button" id="sc-calcola">🧭 Calcola viaggio</button>' +
     '<a id="sc-mappa" href="' + esc(V.linkMappa(c.indirizzo)) + '" target="_blank" rel="noopener">🗺️ Controlla su mappa (traffico vero) ↗</a></div>' +
@@ -1635,7 +1650,7 @@ function disegnaScheda(w, c) {
 
   h += '<div class="sezione"><h3>🕘 Giornata</h3><div class="campi">' +
     campo('Riduzione lun-gio', '<select id="sc-rid"><option value="0"' + (rid === 0 ? ' selected' : '') + '>Nessuna</option><option value="0.5"' + (rid === 0.5 ? ' selected' : '') + '>−0.5 h</option><option value="1"' + (rid === 1 ? ' selected' : '') + '>−1 h</option><option value="altro"' + (!ridStd ? ' selected' : '') + '>Altro…</option></select>') +
-    campo('Riduzione (altro)', '<input id="sc-rid-altro" type="text" inputmode="decimal" value="' + (ridStd ? '' : f(rid, 2)) + '"' + (ridStd ? ' disabled' : '') + '>', 'h') +
+    campo('Riduzione (altro)', '<input id="sc-rid-altro" type="text" inputmode="decimal" placeholder="es. 0,5" value="' + (ridStd ? '' : f(rid, 2)) + '"' + (ridStd ? ' disabled' : '') + '>', 'h') +
     campo('Venerdì', '<select id="sc-venerdi">' + opzioniSel(["Un'ora in meno", 'Uguale agli altri giorni'], c.venerdi_regola || "Un'ora in meno") + '</select>') +
     '</div><p class="aiuto" id="sc-giornata-anteprima"></p></div>'
 
@@ -1835,7 +1850,7 @@ function sezioneCapitoli(c) {
         var cop = x.ubicazione === 'Al coperto'
         var est = x.esterno === true
         return '<tr' + (est ? ' class="cap-esterni"' : '') + '><td>' + (i + 1) + '</td><td><input data-cap-nome="' + x.id + '" value="' + esc(x.nome) + '" aria-label="Nome capitolo"></td>' +
-          '<td class="num"><input data-cap-ore="' + x.id + '" value="' + f(x.ore, 2) + '" inputmode="decimal" style="width:90px;text-align:right" aria-label="Ore"> h</td>' +
+          '<td class="num"><input data-cap-ore="' + x.id + '" value="' + f(x.ore, 2) + '" inputmode="decimal" placeholder="es. 12,5" style="width:90px;text-align:right" aria-label="Ore"> h</td>' +
           '<td><button type="button" class="ubicazione ' + (cop ? 'coperto' : 'aperto') + '" data-cap-ubi="' + x.id + '" aria-label="Ubicazione: ' + esc(x.ubicazione) + ', clic per cambiare">' + (cop ? '🏠 Al coperto' : '☀ All\'aperto') + '</button></td>' +
           (pl03 ? '<td><button type="button" class="chi ' + (est ? 'esterni' : 'squadra') + '" data-cap-chi="' + x.id + '" aria-label="Di chi: ' + (est ? 'Esterni' : 'Squadra') + ', clic per cambiare">' + (est ? '👷 Esterni' : '🏗️ Squadra') + '</button></td>' : '') +
           '<td><button type="button" class="piccolo pericolo" data-cap-togli="' + x.id + '">Togli</button></td></tr>'
@@ -1850,7 +1865,7 @@ function sezioneCapitoli(c) {
     '<label for="off-file" class="tasto-file" id="off-tasto">📂 Carica offerta Excel…</label>' +
     '<div id="off-esito">' + (OFF[c.id] ? htmlOfferta(c, OFF[c.id]) : '') + '</div>'
   h += '<h3>Aggiungi un capitolo a mano</h3><div class="campi">' + campo('Capitolo', '<input id="cap-nuovo-nome">') +
-    campo('Ore', '<input id="cap-nuovo-ore" inputmode="decimal" placeholder="12,5 o 12:30">', 'h') +
+    campo('Ore', '<input id="cap-nuovo-ore" inputmode="decimal" placeholder="es. 12,5 o 12:30">', 'h') +
     campo('Dove', '<select id="cap-nuovo-ubi"><option>All\'aperto</option><option>Al coperto</option></select>') +
     (conPL03() ? campo('Di chi', '<select id="cap-nuovo-chi"><option value="squadra">🏗️ Squadra</option><option value="esterni">👷 Esterni (altra ditta)</option></select>') : '') + '</div>' +
     '<div class="riga-bottoni"><button type="button" id="cap-aggiungi">+ Aggiungi capitolo</button></div></div>'
@@ -2293,7 +2308,7 @@ function sezionePianificazione(c) {
   var h = '<div class="sezione"><h3>🗓️ Riempi automaticamente</h3>' +
     '<p class="aiuto">Crea le assegnazioni giorno per giorno da questa data, saltando weekend, festivi, chiusure e assenze, finché le ' + fOre(r.orePreventivo) + ' della squadra sono coperte. Solo Dipendenti: le ore 👷 Esterni si assegnano con «Assegna a…». Poi correggi a mano.</p>' +
     '<button type="button" class="primario" id="pi-riempi">Riempi automaticamente…</button>' +
-    '<h3>↔️ Sposta di N giorni lavorativi</h3><div class="campi">' + campo('Giorni lavorativi (negativo = indietro)', '<input id="pi-n" inputmode="numeric" value="1">', 'giorni') + '</div>' +
+    '<h3>↔️ Sposta di N giorni lavorativi</h3><div class="campi">' + campo('Giorni lavorativi (negativo = indietro)', '<input id="pi-n" inputmode="numeric" value="1" placeholder="es. 2">', 'giorni') + '</div>' +
     '<div class="riga-bottoni"><button type="button" id="pi-sposta">Sposta</button></div>' +
     '<h3>✅ Finito il…</h3><div class="campi">' + campo('Data di fine lavori', '<input id="pi-finito" type="date" value="' + esc(c.finito_il || '') + '">') + '</div>' +
     '<div class="riga-bottoni"><button type="button" id="pi-segna-finito">Segna finito</button></div></div>'
@@ -2352,7 +2367,7 @@ function apriRiempi(c, dataProposta, schedaW) {
     (ST.esterni.length || oreEst > 0 ? '<div class="nota-esterni" id="ri-nota-esterni"><p class="aiuto">👷 Gli Esterni' + (ST.esterni.length ? ' (' + ST.esterni.length + ')' : '') + ' non sono in questo elenco: «Riempi» usa solo i Dipendenti e copre solo le ore della squadra. ' +
       'Un Esterno si assegna con «Assegna a…» qui accanto' + (ST.esterni.length ? ', o a mano cliccando la sua cella nella vista Persone' : '') + '.</p>' +
       '<button type="button" class="grande" id="ri-assegna-esterni">👷 Assegna a…</button></div>' : '') + '</div>' +
-    '<div id="ri-numero" hidden>' + campo('Quante persone', '<input id="ri-quante" inputmode="numeric" value="' + (c.persone_previste || 2) + '">', 'persone') + '</div>' +
+    '<div id="ri-numero" hidden>' + campo('Quante persone', '<input id="ri-quante" inputmode="numeric" placeholder="es. 2" value="' + (c.persone_previste || 2) + '">', 'persone') + '</div>' +
     '<p class="esito attenzione" id="ri-sostituisce" hidden></p>' +
     '<div class="riga-bottoni"><button type="button" class="primario" id="ri-vai">Riempi</button><button type="button" id="ri-annulla">Annulla</button></div><div id="ri-esito"></div>'
   var q = function (s) { return w.corpo.querySelector(s) }
@@ -2462,8 +2477,8 @@ function apriAssegnaEsterni(c, schedaW) {
     '<div class="campi">' + campo('Data inizio', '<input id="ae-dal" type="date" value="' + esc(dal0) + '">') +
     campo('Ore da assegnare', '<input id="ae-ore" inputmode="decimal" value="' + esc(daAssegnare ? f(daAssegnare, 2) : '') + '" placeholder="es. 21,5">', 'h') + '</div>' +
     '<h3>Come</h3><div class="ae-modi">' +
-    '<label class="off-scelta"><input type="radio" name="ae-modo" value="giorni" checked> In <input id="ae-giorni" inputmode="numeric" value="' + giorni0 + '" aria-label="Numero di giorni"> giorni (ore divise uguali)</label>' +
-    '<label class="off-scelta"><input type="radio" name="ae-modo" value="oregiorno"> <input id="ae-oregiorno" inputmode="decimal" value="' + esc(f(giornata, 2)) + '" aria-label="Ore al giorno"> ore al giorno</label></div>' +
+    '<label class="off-scelta"><input type="radio" name="ae-modo" value="giorni" checked> In <input id="ae-giorni" inputmode="numeric" placeholder="es. 3" value="' + giorni0 + '" aria-label="Numero di giorni"> giorni (ore divise uguali)</label>' +
+    '<label class="off-scelta"><input type="radio" name="ae-modo" value="oregiorno"> <input id="ae-oregiorno" inputmode="decimal" placeholder="es. 8,5" value="' + esc(f(giornata, 2)) + '" aria-label="Ore al giorno"> ore al giorno</label></div>' +
     '<div id="ae-anteprima" class="ae-anteprima" aria-live="polite"></div>' +
     '<div id="ae-conflitti" class="esito attenzione" hidden></div>' +
     '<div class="riga-bottoni"><button type="button" class="primario grande" id="ae-vai">✔ Continua…</button><button type="button" class="grande" id="ae-annulla">Annulla</button></div><div id="ae-esito"></div>'
@@ -2592,7 +2607,7 @@ function sezioneMargini(c) {
   h += scheda('pioggia', '🌧️', 'Pioggia (solo capitoli all\'aperto)', m.pioggia)
   h += scheda('malattia', '🤒', 'Malattia', m.malattia)
   h += '<div class="scheda-margine"><strong>📝 Margine libero</strong><div class="campi">' +
-    campo('Giorni', '<input id="mx-giorni" inputmode="decimal" value="' + esc(f(c.margine_x_giorni || 0, 1)) + '">', 'giorni') +
+    campo('Giorni', '<input id="mx-giorni" inputmode="decimal" value="' + (Number(c.margine_x_giorni) ? esc(f(c.margine_x_giorni, 1)) : '') + '" placeholder="es. 0">', 'giorni') +
     campo('Nota (facoltativa)', '<input id="mx-nota" value="' + esc(c.margine_x_nota || '') + '">') + '</div>' +
     '<div class="riga-bottoni"><button type="button" id="mx-salva">Salva margine libero</button></div></div></div>'
   return h
@@ -2871,7 +2886,13 @@ function disegnaImpostazioni() {
   el.innerHTML = h
   collegaImpostazioni(el)
 }
-function inNum(k, imp) { return '<input id="im-' + k + '" inputmode="decimal" value="' + esc(f(imp[k], 2)) + '">' }
+// esempi grigi dei campi numero delle Impostazioni (si vedono solo se il campo è vuoto)
+var ESEMPI_IMP = { ore_estate_lungio: '9', ore_estate_ven: '8', ore_inverno_lungio: '8', ore_inverno_ven: '7', max_settimanale: '45', soglia_giornata_piena: '8',
+  fattore_ora_punta: '1,3', malattia_giorni_anno: '8', malattia_quota_inverno: '60', recupero_pioggia: '50', persone_medie: '4' }
+function inNum(k, imp) {
+  var v = imp[k] === null || imp[k] === undefined || imp[k] === '' ? '' : f(imp[k], 2)   // vuoto = vuoto, mai «–» dentro il campo
+  return '<input id="im-' + k + '" inputmode="decimal" value="' + esc(v) + '" placeholder="es. ' + (ESEMPI_IMP[k] || '0') + '">'
+}
 function collegaImpostazioni(el) {
   var q = function (s) { return el.querySelector(s) }
   q('#im-salva').addEventListener('click', function () {
