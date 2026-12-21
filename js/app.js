@@ -48,7 +48,8 @@ function gAnno(iso) { return iso ? C.fmtGiorno(iso) + '.' + iso.slice(0, 4) : '�
 function toast(msg, ko) {
   var t = document.createElement('div')
   t.className = 'msg' + (ko ? ' ko' : '')
-  t.textContent = (ko && !/^\W/.test(msg) ? '⚠️ ' : '') + msg
+  // ⚠️ davanti a ogni errore, anche se comincia con una lettera accentata o «» (riserva R4); mai due volte
+  t.textContent = (ko && !/^\s*⚠/.test(msg) ? '⚠️ ' : '') + msg
   $('toast').appendChild(t)
   while ($('toast').children.length > 3) $('toast').firstChild.remove()   // al massimo 3: non coprono lo schermo
   setTimeout(function () { t.remove() }, ko ? 7000 : 3500)
