@@ -128,6 +128,30 @@ function avvisoVicino(msg) {
   if (r.top < 0 || r.bottom > window.innerHeight - 110) { try { a.scrollIntoView({ block: 'center' }) } catch (e) {} }
   return a
 }
+// Messaggio sotto il tasto (riserva R3 del controllo 22.12): «⚠️ Non salvato…» di «💾 Salva il piano», «Assegna»,
+// «Riempi», «✔ Continua…». Chi scorre giù finché vede il tasto lo ha in fondo allo schermo, e la scritta rossa sotto
+// un campo lo spinge ancora più giù: il messaggio restava sotto il bordo. Ora, come avvisoVicino, se è fuori dallo
+// schermo o in basso dove stanno i messaggi, la pagina lo porta al centro; i messaggi vecchi in basso che lo
+// coprono ancora (finestra che non scorre fin lì) vanno via.
+function esitoTasto(es, html) {
+  if (!es) return
+  es.innerHTML = html
+  if (!html) return
+  var r = es.getBoundingClientRect()
+  var basso = 110
+  Array.from($('toast').children).forEach(function (t) { basso = Math.max(basso, window.innerHeight - t.getBoundingClientRect().top + 8) })
+  if (r.top < 0 || r.bottom > window.innerHeight - basso) { try { es.scrollIntoView({ block: 'center' }) } catch (e) {} }
+  r = es.getBoundingClientRect()
+  // tolto un messaggio, quelli sopra scendono al suo posto: si ricontrolla finché nessuno copre più
+  for (var giro = 0; giro < 10; giro++) {
+    var sopra = Array.from($('toast').children).filter(function (t) {
+      var m = t.getBoundingClientRect()
+      return m.left < r.right && m.right > r.left && m.top < r.bottom && m.bottom > r.top
+    })
+    if (!sopra.length) break
+    sopra.forEach(function (t) { t.remove() })
+  }
+}
 // ── Campi numero (regola di Umberto dell'11.12.2026, tutte le app) ─────────────
 // Campo vuoto: solo l'esempio grigio («es. 8»), mai uno «0» vero dentro; si scrive subito.
 // Campo già scritto: 1 clic = cursore dove clicchi, niente selezione (lo fa il browser: qui nessun select al fuoco);
@@ -1561,10 +1585,10 @@ function apriAssegna(p) {
     w.corpo.querySelector('#as-salva').addEventListener('click', function () {
       esegui(async function () {
         var ore = statoForm.modo === 'intera' ? statoForm.intera : statoForm.modo === 'meta' ? statoForm.meta : numeroCampo(w.corpo.querySelector('#as-ore'))
-        if (!(ore > 0)) { w.corpo.querySelector('#as-esito').innerHTML = '<div class="esito ko">Scrivi le ore (più di 0).</div>'; return }
+        if (!(ore > 0)) { esitoTasto(w.corpo.querySelector('#as-esito'), '<div class="esito ko">Scrivi le ore (più di 0).</div>'); return }
         ore = mezzOra(ore)
         if (!(ore > 0)) ore = 0.5
-        if (ore > 24) { w.corpo.querySelector('#as-esito').innerHTML = '<div class="esito ko">Al massimo 24 h in un giorno.</div>'; return }
+        if (ore > 24) { esitoTasto(w.corpo.querySelector('#as-esito'), '<div class="esito ko">Al massimo 24 h in un giorno.</div>'); return }
         var k = selP.value
         var riga = { data: data, commessa_id: selC.value, ore: ore, persona_id: null, segnaposto: null }
         if (k.indexOf('p:') === 0) riga.persona_id = k.slice(2); else riga.segnaposto = +k.slice(2)
@@ -1853,16 +1877,16 @@ function collegaScheda(w, c) {
       // 22.12: ogni campo numero letto con numeroCampo; quello che non si legge = frase rossa sotto il campo,
       // messaggio qui sotto il tasto e NIENTE salvato (prima «abc» in persone o km diventava vuoto in silenzio)
       var nonLetti = []
-      var viaggio = numeroCampo(q('#sc-viaggio'), { vuoto: null })
+      // minuti interi (come «Calcola viaggio»): «12,5» = frase rossa «qui solo numeri interi», non 13 (riserva R6)
+      var viaggio = numeroCampo(q('#sc-viaggio'), { vuoto: null, intero: true })
       if (viaggio !== null && !(viaggio >= 0)) { nonLetti.push('Minuti di viaggio'); if (viaggio < 0) fraseCampo(q('#sc-viaggio'), 'I minuti non possono essere meno di 0.') }
-      else if (viaggio !== null) viaggio = Math.round(viaggio)     // minuti interi (come «Calcola viaggio»)
       var rid = leggiRiduzione(w, true)
       if (!(rid >= 0)) { nonLetti.push('Riduzione'); if (rid < 0) fraseCampo(q('#sc-rid-altro'), 'La riduzione non può essere meno di 0.') }
       var pers = numeroCampo(q('#sc-persone'), { vuoto: null, intero: true })
       if (pers !== null && !(pers >= 0)) { nonLetti.push('Persone previste'); if (pers < 0) fraseCampo(q('#sc-persone'), 'Le persone non possono essere meno di 0.') }
       var km = numeroCampo(q('#sc-km'), { vuoto: null })
       if (km !== null && !(km >= 0)) { nonLetti.push('Chilometri'); if (km < 0) fraseCampo(q('#sc-km'), 'I chilometri non possono essere meno di 0.') }
-      if (nonLetti.length) { es.innerHTML = '<div class="esito ko">⚠️ Non salvato: ' + esc(nonLetti.join(', ')) + ' non ' + (nonLetti.length === 1 ? 'leggibile' : 'leggibili') + ' (vedi la scritta rossa sotto il campo).</div>'; return }
+      if (nonLetti.length) { esitoTasto(es, '<div class="esito ko">⚠️ Non salvato: ' + esc(nonLetti.join(', ')) + ' non ' + (nonLetti.length === 1 ? 'leggibile' : 'leggibili') + ' (vedi la scritta rossa sotto il campo).</div>'); return }
       // SOLO dati del piano: numero, nome, indirizzo e stato della commessa stanno in Anagrafiche
       var campi = {
         tipo: q('#sc-tipo').value, stato: q('#sc-stato').value, data_inizio: q('#sc-inizio').value || null,
@@ -1876,7 +1900,7 @@ function collegaScheda(w, c) {
       var inOre = q('#sc-ore-stimate')
       if (campi.tipo === 'Riparazione' && inOre && !inOre.disabled && inOre.value.trim() !== '') {
         oreStimate = numeroCampo(inOre, { ore: true })
-        if (!(oreStimate > 0)) { es.innerHTML = '<div class="esito ko">Ore stimate non leggibili: «' + esc(inOre.value) + '».</div>'; return }
+        if (!(oreStimate > 0)) { esitoTasto(es, '<div class="esito ko">Ore stimate non leggibili: «' + esc(inOre.value) + '».</div>'); return }
       }
       var diventaConfermato = campi.stato === 'Confermato' && c.stato !== 'Confermato'
       // «Finito» dal menu: si salva il resto, poi si passa da «Finito il…» con la data di oggi,
@@ -2491,24 +2515,24 @@ function apriRiempi(c, dataProposta, schedaW) {
   q('#ri-vai').addEventListener('click', function () {
     esegui(async function () {
       var es = q('#ri-esito')
-      if (!(ore > 0)) { es.innerHTML = '<div class="esito ko">La commessa non ha ore nei capitoli: aggiungili prima.</div>'; return }
+      if (!(ore > 0)) { esitoTasto(es, '<div class="esito ko">La commessa non ha ore nei capitoli: aggiungili prima.</div>'); return }
       var data = q('#ri-data').value
-      if (!data) { es.innerHTML = '<div class="esito ko">Scegli la data di inizio.</div>'; return }
+      if (!data) { esitoTasto(es, '<div class="esito ko">Scegli la data di inizio.</div>'); return }
       var persone
       if (q('[name="ri-modo"]:checked').value === 'nomi') {
         persone = Array.from(w.corpo.querySelectorAll('#ri-nomi input:checked')).map(function (x) { return { persona_id: x.value } })
-        if (!persone.length) { es.innerHTML = '<div class="esito ko">Scegli almeno una persona, o «Solo il numero».</div>'; return }
+        if (!persone.length) { esitoTasto(es, '<div class="esito ko">Scegli almeno una persona, o «Solo il numero».</div>'); return }
       } else {
         var n = numeroCampo(q('#ri-quante'), { intero: true })
-        if (!(n >= 1 && n <= 20)) { es.innerHTML = '<div class="esito ko">Numero di persone fra 1 e 20.</div>'; return }
+        if (!(n >= 1 && n <= 20)) { esitoTasto(es, '<div class="esito ko">Numero di persone fra 1 e 20.</div>'); return }
         persone = []; for (var i = 1; i <= n; i++) persone.push({ segnaposto: i })
       }
       var dv = divisione(data)
-      if (!(dv.daCoprire > 0)) { es.innerHTML = '<div class="esito ko">Prima del ' + gAnno(data) + ' sono già pianificate tutte le ore del preventivo: niente da riempire.</div>'; return }
+      if (!(dv.daCoprire > 0)) { esitoTasto(es, '<div class="esito ko">Prima del ' + gAnno(data) + ' sono già pianificate tutte le ore del preventivo: niente da riempire.</div>'); return }
       var altre = ST.dati.assegnazioni.filter(function (a) { return a.commessa_id !== c.id })
       var p = { oreTotali: dv.daCoprire, dataInizio: data, persone: persone, cal: ST.cal, commessa: c, assenze: ST.dati.assenze, viaggioIncluso: viaggioIncluso(), altreAssegnazioni: altre }
       var piano = C.riempiAutomatico(p)
-      if (!piano.assegnazioni.length) { es.innerHTML = '<div class="esito ko">Nessun giorno disponibile trovato.</div>'; return }
+      if (!piano.assegnazioni.length) { esitoTasto(es, '<div class="esito ko">Nessun giorno disponibile trovato.</div>'); return }
       // Il periodo attraversa una chiusura? PRIMA di riempire si chiede cosa fare.
       var gestite = {}
       for (var giro = 0; giro < 12; giro++) {
@@ -2516,7 +2540,7 @@ function apriRiempi(c, dataProposta, schedaW) {
         if (!ch) break
         gestite[ch.dal + '|' + ch.al] = 1
         var scelta = await sceltaChiusura(c, ch, piano)
-        if (!scelta) { es.innerHTML = '<div class="esito attenzione">Annullato: niente è stato cambiato.</div>'; return }
+        if (!scelta) { esitoTasto(es, '<div class="esito attenzione">Annullato: niente è stato cambiato.</div>'); return }
         if (scelta.id === 'sposta_dopo') {
           piano = C.riempiConChiusura(p, ch, 'sposta_dopo')
           p.dataInizio = piano.assegnazioni.length ? piano.assegnazioni[0].data : p.dataInizio
@@ -2525,7 +2549,7 @@ function apriRiempi(c, dataProposta, schedaW) {
           piano = { assegnazioni: lista, fine: lista.map(function (a) { return a.data }).sort().pop(), oreNonCoperte: piano.oreNonCoperte }
         }
       }
-      if (piano.oreNonCoperte > 0) { es.innerHTML = '<div class="esito ko">Non sono riuscito a coprire ' + fOre(piano.oreNonCoperte) + ' (troppe assenze o chiusure?).</div>'; return }
+      if (piano.oreNonCoperte > 0) { esitoTasto(es, '<div class="esito ko">Non sono riuscito a coprire ' + fOre(piano.oreNonCoperte) + ' (troppe assenze o chiusure?).</div>'); return }
       w.chiudi()
       await applicaPiano(c.id, dv.esterni.concat(dv.tenute, piano.assegnazioni), c.numero + ': pianificata da ' + C.fmtGiorno(piano.assegnazioni.map(function (a) { return a.data }).sort()[0]) + ' a ' + C.fmtGiorno(piano.fine), { ripianificato: true })
       if (schedaW && _finestre.indexOf(schedaW) >= 0) riapriScheda(schedaW)
@@ -2608,10 +2632,10 @@ function apriAssegnaEsterni(c, schedaW) {
     esegui(async function () {
       var es = q('#ae-esito')
       calcola()
-      if (!stato.persona) { es.innerHTML = '<div class="esito ko">Scegli l\'Esterno.</div>'; return }
+      if (!stato.persona) { esitoTasto(es, '<div class="esito ko">Scegli l\'Esterno.</div>'); return }
       var pe = stato.piano
-      if (!pe) { es.innerHTML = '<div class="esito ko">Controlla data, ore e giorni.</div>'; return }
-      if (pe.occupati.length && !stato.conflitti) { es.innerHTML = '<div class="esito ko">L\'Esterno ha già lavoro in quei giorni: scegli sopra «Aggiungi lo stesso» o «Salta quei giorni».</div>'; return }
+      if (!pe) { esitoTasto(es, '<div class="esito ko">Controlla data, ore e giorni.</div>'); return }
+      if (pe.occupati.length && !stato.conflitti) { esitoTasto(es, '<div class="esito ko">L\'Esterno ha già lavoro in quei giorni: scegli sopra «Aggiungi lo stesso» o «Salta quei giorni».</div>'); return }
       es.innerHTML = ''
       var x = esterno()
       var o = ST.dati.operai.find(function (k) { return k.id === x.id })
