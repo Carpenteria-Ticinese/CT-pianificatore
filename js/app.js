@@ -143,6 +143,52 @@ document.addEventListener('click', function (e) {
   _clicCampo = { el: t, il: ora }
 })
 document.addEventListener('dblclick', function (e) { if (e.target && e.target.matches && e.target.matches(CAMPI_NUMERO)) selezionaTutto(e.target) })
+// ── Virgola nei campi numero (22.12.2026, errore trovato in Cantieri e Paghe con Safari) ──────────
+// Niente type="number" (Safari: «12,50» → 1250 o vuoto): campi type="text" con inputmode, letti SOLO da
+// C.leggiCampoNumero (virgola e punto = decimale, apostrofo delle migliaia tolto, «−» = meno).
+// numeroCampo(campo, opz): il numero, oppure NaN se non si legge; in quel caso frase ROSSA sotto il campo
+// (mai uno 0 inventato). Campo vuoto: opz.vuoto (es. null) se c'è, altrimenti errore. La frase va via appena si riscrive.
+function numeroCampo(el, opz) {
+  var r = C.leggiCampoNumero(el ? el.value : '', opz)
+  fraseCampo(el, r.ok ? '' : r.errore)
+  return r.ok ? r.valore : NaN
+}
+function fraseCampo(el, testo) {
+  if (!el) return
+  if (el._frase) { el._frase.remove(); el._frase = null }
+  if (!testo || !el.isConnected) return
+  var fr = document.createElement('span')
+  fr.className = 'errore-campo'
+  fr.setAttribute('role', 'alert')
+  fr.textContent = '⚠️ ' + testo
+  // sotto il campo: nel suo riquadro (.campo), nell'etichetta, nella riga dell'elenco; in una tabella in una riga
+  // larga sotto (in una cella stretta andrebbe a capo a ogni parola)
+  var tr = !el.closest('.campo') && el.closest('td') && el.closest('tr')
+  if (tr) {
+    var riga = document.createElement('tr'), td = document.createElement('td')
+    riga.className = 'riga-frase'
+    td.colSpan = Array.from(tr.children).reduce(function (s, c) { return s + (c.colSpan || 1) }, 0) || 1
+    td.appendChild(fr); riga.appendChild(td)
+    tr.insertAdjacentElement('afterend', riga)
+    el._frase = riga
+  } else {
+    var box = el.closest('.campo') || el.closest('label') || el.closest('li')
+    if (box) box.appendChild(fr); else el.insertAdjacentElement('afterend', fr)
+    el._frase = fr
+  }
+  // si sta scrivendo nel campo (controllo dal vivo): la frase si deve vedere, la pagina scorre il minimo.
+  // Dopo un tasto («Salva») no: lì il messaggio sta accanto al tasto (regola del 7.12) e la pagina non salta via.
+  var r = fr.getBoundingClientRect()
+  if (document.activeElement === el && (r.bottom > window.innerHeight || r.top < 0)) { try { fr.scrollIntoView({ block: 'nearest' }) } catch (e) {} }
+}
+// in cattura: va via PRIMA che un controllo dal vivo (es. «Assegna a…») la rimetta, se il valore è ancora sbagliato
+document.addEventListener('input', function (e) { var t = e.target; if (t && t._frase) { t._frase.remove(); t._frase = null } }, true)
+// «± Segno» per i campi che accettano numeri negativi: la tastiera numerica dell'iPhone non ha il «−».
+function cambiaSegno(el) {
+  var v = el.value.trim()
+  el.value = /^[-−–]/.test(v) ? v.replace(/^[-−–]\s*/, '') : '-' + v
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
 function mezzOra(x) { return Math.round(x * 2) / 2 }
 function viaggioIncluso() { return ST.dati.imp.viaggio_incluso !== false }
 function hexRgb(h) { h = (h || '#888888').replace('#', ''); if (h.length === 3) h = h.split('').map(function (c) { return c + c }).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)] }
@@ -1514,7 +1560,7 @@ function apriAssegna(p) {
     w.corpo.querySelector('#as-chiudi').addEventListener('click', w.chiudi)
     w.corpo.querySelector('#as-salva').addEventListener('click', function () {
       esegui(async function () {
-        var ore = statoForm.modo === 'intera' ? statoForm.intera : statoForm.modo === 'meta' ? statoForm.meta : C.leggiNumero(w.corpo.querySelector('#as-ore').value)
+        var ore = statoForm.modo === 'intera' ? statoForm.intera : statoForm.modo === 'meta' ? statoForm.meta : numeroCampo(w.corpo.querySelector('#as-ore'))
         if (!(ore > 0)) { w.corpo.querySelector('#as-esito').innerHTML = '<div class="esito ko">Scrivi le ore (più di 0).</div>'; return }
         ore = mezzOra(ore)
         if (!(ore > 0)) ore = 0.5
@@ -1550,7 +1596,7 @@ function apriAssegna(p) {
         li.innerHTML = '<span>' + esc(nomeAss(a)) + ' · ' + esc(ST.perId[a.commessa_id].numero) + '</span><span><input type="text" inputmode="decimal" value="' + f(a.ore, 2) + '" placeholder="es. 8" style="width:90px" aria-label="Ore"> h <button type="button" class="piccolo primario">Salva</button></span>'
         li.querySelector('button').addEventListener('click', function () {
           esegui(async function () {
-            var ore = mezzOra(C.leggiNumero(li.querySelector('input').value))
+            var ore = mezzOra(numeroCampo(li.querySelector('input')))
             if (!(ore > 0) || ore > 24) { toast('Ore non valide (fra 0.5 e 24)', true); return }
             await D.aggiorna('pl_assegnazioni', a.id, { ore: ore })
             await ricarica(['assegnazioni'])
@@ -1728,9 +1774,12 @@ function campo(etichetta, controllo, unita) {
   var m = /id="([^"]+)"/.exec(controllo)
   return '<div class="campo"><label' + (m ? ' for="' + m[1] + '"' : '') + '>' + esc(etichetta) + (unita ? ' <span class="unita">(' + esc(unita) + ')</span>' : '') + '</label>' + controllo + '</div>'
 }
-function leggiRiduzione(w) {
-  var v = w.corpo.querySelector('#sc-rid').value
-  if (v === 'altro') return C.leggiNumero(w.corpo.querySelector('#sc-rid-altro').value)
+// alSalva: frase rossa sotto «Riduzione (altro)» se non si legge (mentre si scrive, per l'anteprima, no)
+function leggiRiduzione(w, alSalva) {
+  var v = w.corpo.querySelector('#sc-rid').value          // menu: valori fissi 0 / 0.5 / 1
+  var campo = w.corpo.querySelector('#sc-rid-altro')
+  if (v === 'altro') return alSalva ? numeroCampo(campo) : C.leggiCampoNumero(campo.value).valore
+  fraseCampo(campo, '')
   return Number(v)
 }
 function anteprimaGiornata(w) {
@@ -1801,27 +1850,32 @@ function collegaScheda(w, c) {
   q('#sc-salva').addEventListener('click', function () {
     esegui(async function () {
       var es = q('#sc-esito')
-      var vtxt = q('#sc-viaggio').value.trim()
-      var viaggio = vtxt === '' ? null : Math.round(C.leggiNumero(vtxt))
-      if (vtxt !== '' && !(viaggio >= 0)) { es.innerHTML = '<div class="esito ko">Minuti di viaggio non leggibili.</div>'; return }
-      var rid = leggiRiduzione(w)
-      if (!(rid >= 0)) { es.innerHTML = '<div class="esito ko">Riduzione non leggibile.</div>'; return }
-      var pers = q('#sc-persone').value.trim()
-      var kmT = q('#sc-km').value.trim()
+      // 22.12: ogni campo numero letto con numeroCampo; quello che non si legge = frase rossa sotto il campo,
+      // messaggio qui sotto il tasto e NIENTE salvato (prima «abc» in persone o km diventava vuoto in silenzio)
+      var nonLetti = []
+      var viaggio = numeroCampo(q('#sc-viaggio'), { vuoto: null })
+      if (viaggio !== null && !(viaggio >= 0)) { nonLetti.push('Minuti di viaggio'); if (viaggio < 0) fraseCampo(q('#sc-viaggio'), 'I minuti non possono essere meno di 0.') }
+      else if (viaggio !== null) viaggio = Math.round(viaggio)     // minuti interi (come «Calcola viaggio»)
+      var rid = leggiRiduzione(w, true)
+      if (!(rid >= 0)) { nonLetti.push('Riduzione'); if (rid < 0) fraseCampo(q('#sc-rid-altro'), 'La riduzione non può essere meno di 0.') }
+      var pers = numeroCampo(q('#sc-persone'), { vuoto: null, intero: true })
+      if (pers !== null && !(pers >= 0)) { nonLetti.push('Persone previste'); if (pers < 0) fraseCampo(q('#sc-persone'), 'Le persone non possono essere meno di 0.') }
+      var km = numeroCampo(q('#sc-km'), { vuoto: null })
+      if (km !== null && !(km >= 0)) { nonLetti.push('Chilometri'); if (km < 0) fraseCampo(q('#sc-km'), 'I chilometri non possono essere meno di 0.') }
+      if (nonLetti.length) { es.innerHTML = '<div class="esito ko">⚠️ Non salvato: ' + esc(nonLetti.join(', ')) + ' non ' + (nonLetti.length === 1 ? 'leggibile' : 'leggibili') + ' (vedi la scritta rossa sotto il campo).</div>'; return }
       // SOLO dati del piano: numero, nome, indirizzo e stato della commessa stanno in Anagrafiche
       var campi = {
         tipo: q('#sc-tipo').value, stato: q('#sc-stato').value, data_inizio: q('#sc-inizio').value || null,
-        persone_previste: pers ? Math.round(C.leggiNumero(pers)) || null : null, colore: q('#sc-colore').value,
-        viaggio_min_andata: viaggio, viaggio_km: kmT ? C.leggiNumero(kmT) : null,
+        persone_previste: pers || null, colore: q('#sc-colore').value,      // 0 persone = non indicato (come prima)
+        viaggio_min_andata: viaggio, viaggio_km: km,
         viaggio_fonte: viaggio === null ? null : (fonte || 'A mano'),
         riduzione_ore: rid, venerdi_regola: q('#sc-venerdi').value
       }
-      if (campi.viaggio_km !== null && !(campi.viaggio_km >= 0)) campi.viaggio_km = null
       // Riparazione: ore stimate → capitolo unico «Riparazione»
       var oreStimate = NaN
       var inOre = q('#sc-ore-stimate')
       if (campi.tipo === 'Riparazione' && inOre && !inOre.disabled && inOre.value.trim() !== '') {
-        oreStimate = C.leggiOre(inOre.value)
+        oreStimate = numeroCampo(inOre, { ore: true })
         if (!(oreStimate > 0)) { es.innerHTML = '<div class="esito ko">Ore stimate non leggibili: «' + esc(inOre.value) + '».</div>'; return }
       }
       var diventaConfermato = campi.stato === 'Confermato' && c.stato !== 'Confermato'
@@ -2157,7 +2211,7 @@ function collegaAnteprimaOfferta(w, c) {
   box.querySelectorAll('[data-off-oremano]').forEach(function (inp) {
     inp.addEventListener('input', function () {
       var id = inp.dataset.offOremano, txt = inp.value.trim()
-      var ore = txt === '' ? NaN : C.leggiOre(txt)
+      var ore = txt === '' ? NaN : C.leggiCampoNumero(txt, { ore: true }).valore   // la frase c'è già qui accanto (es)
       var es = box.querySelector('[data-off-oremano-esito="' + id + '"]')
       if (txt === '') { delete st.oreMano[id]; es.textContent = '' }
       else if (ore > 0 && ore <= 2000) { st.oreMano[id] = Math.round(ore * 100) / 100; es.textContent = '✔ ' + fOre(st.oreMano[id]); if (!st.scelte[id]) st.scelte[id] = true }
@@ -2240,7 +2294,7 @@ function collegaCapitoli(w, c) {
   w.corpo.querySelectorAll('[data-cap-ore]').forEach(function (inp) {
     inp.addEventListener('change', function () {
       esegui(async function () {
-        var ore = C.leggiOre(inp.value)
+        var ore = numeroCampo(inp, { ore: true })
         if (!(ore > 0)) { toast('Ore non leggibili: «' + inp.value + '»', true); return }
         await D.aggiorna('pl_capitoli', inp.dataset.capOre, { ore: Math.round(ore * 100) / 100 }); await ricarica(['capitoli']); riapriScheda(w)
       })
@@ -2283,7 +2337,7 @@ function collegaCapitoli(w, c) {
   })
   q('#cap-aggiungi').addEventListener('click', function () {
     esegui(async function () {
-      var nome = q('#cap-nuovo-nome').value.trim(), ore = C.leggiOre(q('#cap-nuovo-ore').value)
+      var nome = q('#cap-nuovo-nome').value.trim(), ore = numeroCampo(q('#cap-nuovo-ore'), { ore: true })
       if (!nome || !(ore > 0)) { toast('Scrivi nome e ore del capitolo', true); return }
       var ordine = (ST.capPer[c.id] || []).reduce(function (m, x) { return Math.max(m, x.ordine) }, 0) + 1
       var riga = { commessa_id: c.id, ordine: ordine, nome: nome, ore: Math.round(ore * 100) / 100, ubicazione: q('#cap-nuovo-ubi').value }
@@ -2336,7 +2390,8 @@ function sezionePianificazione(c) {
   var h = '<div class="sezione"><h3>🗓️ Riempi automaticamente</h3>' +
     '<p class="aiuto">Crea le assegnazioni giorno per giorno da questa data, saltando weekend, festivi, chiusure e assenze, finché le ' + fOre(r.orePreventivo) + ' della squadra sono coperte. Solo Dipendenti: le ore 👷 Esterni si assegnano con «Assegna a…». Poi correggi a mano.</p>' +
     '<button type="button" class="primario" id="pi-riempi">Riempi automaticamente…</button>' +
-    '<h3>↔️ Sposta di N giorni lavorativi</h3><div class="campi">' + campo('Giorni lavorativi (negativo = indietro)', '<input id="pi-n" inputmode="numeric" value="1" placeholder="es. 2">', 'giorni') + '</div>' +
+    '<h3>↔️ Sposta di N giorni lavorativi</h3><div class="campi">' + campo('Giorni lavorativi (negativo = indietro)', '<span class="con-segno"><input id="pi-n" inputmode="numeric" value="1" placeholder="es. 2">' +
+      '<button type="button" class="segno" id="pi-segno" title="Avanti ↔ indietro: mette o toglie il meno">± Segno</button></span>', 'giorni') + '</div>' +
     '<div class="riga-bottoni"><button type="button" id="pi-sposta">Sposta</button></div>' +
     '<h3>✅ Finito il…</h3><div class="campi">' + campo('Data di fine lavori', '<input id="pi-finito" type="date" value="' + esc(c.finito_il || '') + '">') + '</div>' +
     '<div class="riga-bottoni"><button type="button" id="pi-segna-finito">Segna finito</button></div></div>'
@@ -2346,9 +2401,11 @@ function collegaPianificazione(w, c) {
   if (c.interna) return
   var q = function (s) { return w.corpo.querySelector(s) }
   q('#pi-riempi').addEventListener('click', function () { apriRiempi(c, null, w) })
+  q('#pi-segno').addEventListener('click', function () { cambiaSegno(q('#pi-n')) })
   q('#pi-sposta').addEventListener('click', function () {
     esegui(async function () {
-      var n = Math.round(C.leggiNumero(q('#pi-n').value))
+      var n = numeroCampo(q('#pi-n'), { intero: true })
+      if (isNaN(n)) { toast('Giorni non leggibili: scrivi un numero intero (con «± Segno» per andare indietro)', true); return }
       if (!n) { toast('Scrivi un numero di giorni diverso da 0', true); return }
       var ass = ST.assPer[c.id] || []
       if (!ass.length) { toast('Nessuna assegnazione da spostare', true); return }
@@ -2442,7 +2499,7 @@ function apriRiempi(c, dataProposta, schedaW) {
         persone = Array.from(w.corpo.querySelectorAll('#ri-nomi input:checked')).map(function (x) { return { persona_id: x.value } })
         if (!persone.length) { es.innerHTML = '<div class="esito ko">Scegli almeno una persona, o «Solo il numero».</div>'; return }
       } else {
-        var n = Math.round(C.leggiNumero(q('#ri-quante').value))
+        var n = numeroCampo(q('#ri-quante'), { intero: true })
         if (!(n >= 1 && n <= 20)) { es.innerHTML = '<div class="esito ko">Numero di persone fra 1 e 20.</div>'; return }
         persone = []; for (var i = 1; i <= n; i++) persone.push({ segnaposto: i })
       }
@@ -2515,10 +2572,13 @@ function apriAssegnaEsterni(c, schedaW) {
   function calcola() {
     var modo = q('[name="ae-modo"]:checked').value
     var p = {
-      cal: ST.cal, dal: q('#ae-dal').value, ore: C.leggiOre(q('#ae-ore').value), persona_id: stato.persona, commessa_id: c.id,
+      // vuoto: NaN senza frase rossa (il messaggio «Scrivi le ore…» lo dà l'anteprima qui sotto)
+      cal: ST.cal, dal: q('#ae-dal').value, ore: numeroCampo(q('#ae-ore'), { ore: true, vuoto: NaN }), persona_id: stato.persona, commessa_id: c.id,
       assTutte: ST.dati.assegnazioni, conflitti: stato.conflitti || 'aggiungi', fineRapporto: esterno() && esterno().data_fine_rapporto
     }
-    if (modo === 'oregiorno') p.oreGiorno = C.leggiOre(q('#ae-oregiorno').value); else p.giorni = C.leggiNumero(q('#ae-giorni').value)
+    // giorni interi: «1,5» NON diventa 2 (frase rossa); ogni campo letto solo se è il modo scelto
+    if (modo === 'oregiorno') { p.oreGiorno = numeroCampo(q('#ae-oregiorno'), { ore: true, vuoto: NaN }); fraseCampo(q('#ae-giorni'), '') }
+    else { p.giorni = numeroCampo(q('#ae-giorni'), { intero: true, vuoto: NaN }); fraseCampo(q('#ae-oregiorno'), '') }
     var an = q('#ae-anteprima'), cf = q('#ae-conflitti')
     if (!stato.persona) { stato.piano = null; an.innerHTML = '<p class="aiuto">Scegli l\'Esterno.</p>'; cf.hidden = true; return }
     var pe = C.pianoEsterno(p)
@@ -2658,8 +2718,8 @@ function collegaMargini(w, c) {
   if (!mxSalva) return           // senza capitoli la sezione margini non ha campi
   mxSalva.addEventListener('click', function () {
     esegui(async function () {
-      var g = C.leggiNumero(w.corpo.querySelector('#mx-giorni').value || '0')
-      if (!(g >= 0)) { toast('Giorni non leggibili', true); return }
+      var g = numeroCampo(w.corpo.querySelector('#mx-giorni'), { vuoto: 0 })   // vuoto = nessun margine libero (regola dell'11.12)
+      if (!(g >= 0)) { if (g < 0) fraseCampo(w.corpo.querySelector('#mx-giorni'), 'I giorni non possono essere meno di 0.'); toast('Giorni non leggibili', true); return }
       await D.aggiorna('pl_commesse', c.id, { margine_x_giorni: C.perEccessoMezzo(g), margine_x_nota: w.corpo.querySelector('#mx-nota').value.trim() || null })
       await ricarica(['commesse']); riapriScheda(w)
       toast('Margine libero salvato')
@@ -2937,9 +2997,10 @@ function collegaImpostazioni(el) {
       var campi = {}, errori = []
       Object.keys(LIMITI).forEach(function (k) {
         var l = LIMITI[k]
-        var v = C.leggiNumero(q('#im-' + k).value)
-        if (k === 'persone_medie') v = Math.round(v)
-        if (isNaN(v) || v < l[0] || v > l[1]) errori.push(l[2] + ': fra ' + f(l[0], 2) + ' e ' + f(l[1], 2)); else campi[k] = v
+        var el = q('#im-' + k)
+        var v = numeroCampo(el, { intero: k === 'persone_medie' })     // «2,5» persone NON diventa 3
+        if (!isNaN(v) && (v < l[0] || v > l[1])) fraseCampo(el, 'Fra ' + f(l[0], 2) + ' e ' + f(l[1], 2) + '.')
+        if (isNaN(v) || v < l[0] || v > l[1]) errori.push(l[2] + ': fra ' + f(l[0], 2) + ' e ' + f(l[1], 2) + (k === 'persone_medie' ? ', numero intero' : '')); else campi[k] = v
       })
       if (errori.length) { mostraErrore('Valori non accettati, niente è stato salvato:\n' + errori.join('\n')); return }
       campi.viaggio_incluso = q('#im-viaggio_incluso').value === 'true'

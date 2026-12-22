@@ -74,12 +74,30 @@
   function fmtDataAnno(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '' }
 
   // Numero scritto a mano: accetta virgola e punto, apostrofi e spazi delle migliaia.
+  // 22.12: «−» (meno tipografico, come lo scrive fmtNum) e «–» valgono come meno; «1,» (mentre si scrive) = 1.
+  // Mai indovinare: «1.234,5», «12,5,0», «abc» → NaN.
   function leggiNumero(s) {
     if (typeof s === 'number') return s
     if (s === null || s === undefined) return NaN
-    var t = String(s).trim().replace(/['’\s]/g, '').replace(',', '.')
-    if (t === '' || !/^[-+]?\d*\.?\d+$/.test(t)) return NaN
+    var t = String(s).trim().replace(/['’\s]/g, '').replace(/^[−–]/, '-').replace(',', '.')
+    if (t === '' || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN
     return Number(t)
+  }
+  // ── Campi numero: UNA funzione per leggere quello che una persona scrive (22.12.2026) ──
+  // Perché: in Safari (iPhone/iPad) un campo type="number" con «12,50» dà 1250 o vuoto. Nel Calendario tutti i campi
+  // sono type="text" con inputmode="decimal" (o "numeric" per gli interi) e la lettura la fa solo questa funzione.
+  // opz: { ore: true (accetta anche «12:30»), intero: true (niente virgola: «1,5» NON diventa 2),
+  //        vuoto: valore da dare al campo vuoto (es. null); senza «vuoto» il campo vuoto è un errore }
+  // Restituisce { ok: true, valore, vuoto } oppure { ok: false, errore } (frase da mostrare vicino al campo).
+  // Mai uno 0 o un numero arrotondato inventato: quello che non si legge è un errore.
+  function leggiCampoNumero(testo, opz) {
+    opz = opz || {}
+    var t = testo === null || testo === undefined ? '' : String(testo).trim()
+    if (t === '') return 'vuoto' in opz ? { ok: true, valore: opz.vuoto, vuoto: true } : { ok: false, errore: 'Scrivi un numero.' }
+    var v = opz.ore ? leggiOre(t) : leggiNumero(t)
+    if (!isFinite(v)) return { ok: false, errore: '«' + t + '» non è un numero. Scrivi per esempio ' + (opz.intero ? '2' : opz.ore ? '12,5 o 12:30' : '12,5') + '.' }
+    if (opz.intero && Math.abs(v - Math.round(v)) > 1e-9) return { ok: false, errore: '«' + t + '»: qui solo numeri interi, senza virgola (per esempio 2).' }
+    return { ok: true, valore: v }
   }
   // Ore: "12.5", "12,5", "12:30", "12 h"
   function leggiOre(s) {
@@ -1859,7 +1877,7 @@
     oggiIso: oggiIso, GIORNI_BREVI: GIORNI_BREVI, GIORNI_LUNGHI: GIORNI_LUNGHI, MESI: MESI,
     // numeri
     fmtNum: fmtNum, fmtOre: fmtOre, fmtGiorni: fmtGiorni, fmtGiorniLavorativi: fmtGiorniLavorativi, fmtGiorno: fmtGiorno, fmtDataAnno: fmtDataAnno,
-    leggiNumero: leggiNumero, leggiOre: leggiOre, perEccessoMezzo: perEccessoMezzo, perDifettoMezzo: perDifettoMezzo,
+    leggiNumero: leggiNumero, leggiOre: leggiOre, leggiCampoNumero: leggiCampoNumero, perEccessoMezzo: perEccessoMezzo, perDifettoMezzo: perDifettoMezzo,
     arrotonda5: arrotonda5,
     // calendario
     pasqua: pasqua, festiviTicino: festiviTicino, periodoInvernoProposto: periodoInvernoProposto,
